@@ -1,0 +1,71 @@
+const Component = () => {
+  const { useState, useEffect, useCallback } = React;
+
+  const ACCOUNT_SIZE = 100; // saldo account
+  const RISK_PERCENT = 2.5; // rischio %
+
+  const [marketPrice, setMarketPrice] = useState(0);
+  const [stopLossPrice, setStopLossPrice] = useState(''); // input testo
+  const [tradeSize, setTradeSize] = useState(0);
+
+  // Calcolo trade size
+  const calculateSize = useCallback(() => {
+    const stopLoss = parseFloat(stopLossPrice);
+    if (!marketPrice || !stopLoss || marketPrice === stopLoss || isNaN(stopLoss)) {
+      setTradeSize(0);
+      return;
+    }
+    const R = (RISK_PERCENT / 100) * ACCOUNT_SIZE;
+    const distance = Math.abs(marketPrice - stopLoss);
+    setTradeSize(R / distance);
+  }, [marketPrice, stopLossPrice]);
+
+  // Aggiorna size ogni volta che cambia prezzo o stop loss
+  useEffect(() => {
+    calculateSize();
+  }, [marketPrice, stopLossPrice, calculateSize]);
+
+  // WebSocket BTCUSDT prezzo live
+  useEffect(() => {
+    const ws = new WebSocket("wss://fstream.binance.com/ws/btcusdt@ticker");
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      setMarketPrice(parseFloat(data.c));
+    };
+    return () => ws.close();
+  }, []);
+
+  // Pulsante Copy
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(tradeSize.toFixed(6));
+  };
+
+  // Funzione globale per aggiornare stop loss da shortkey esterna (opzionale)
+  window.updateStopLossFromChart = (level: number) => {
+    setStopLossPrice(level.toString());
+  };
+
+  return (
+    <div style={{ padding: 12, fontFamily: 'sans-serif', background: '#1f1f1f', color: '#fff', borderRadius: 8 }}>
+      <div>Market Price: {marketPrice.toFixed(2)} USDT</div>
+      <hr />
+      <div>
+        <label>Stop Loss:</label>
+        <input
+          type="text"
+          value={stopLossPrice}
+          onChange={(e) => setStopLossPrice(e.target.value)}
+          placeholder="Inserisci Stop Loss"
+          style={{ width: '100%', padding: 4, marginTop: 4, borderRadius: 4, border: '1px solid #333', background: '#121212', color: '#fff' }}
+        />
+      </div>
+      <hr />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>Calculated Trade Size: {tradeSize.toFixed(6)} BTC</div>
+        <button onClick={copyToClipboard} style={{ padding: '4px 8px', borderRadius: 4 }}>Copy</button>
+      </div>
+    </div>
+  );
+};
+
+return Component;
